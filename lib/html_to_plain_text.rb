@@ -286,16 +286,12 @@ module HtmlToPlainText
     end
 
     # Determine if an element is a navigational element suppressed by the ignore_nav option.
+    # The role attribute can contain a space delimited list of roles.
     def ignore_nav_element?(node)
-      NAV_TAGS.include?(node.name) || role?(node, NAV_ROLES)
-    end
-
-    # Determine if an element has any of the given roles. The role attribute can contain
-    # a space delimited list of roles.
-    def role?(node, roles)
+      return true if NAV_TAGS.include?(node.name)
       role = node[ROLE]
       return false unless role
-      role.downcase.split(ALL_WHITESPACE_PATTERN).any? { |value| roles.include?(value) }
+      role.downcase.split(ALL_WHITESPACE_PATTERN).any? { |value| NAV_ROLES.include?(value) }
     end
 
     # Set formatting options that will be passed to child elements for a tag.
@@ -501,12 +497,13 @@ module HtmlToPlainText
     # Determine if a table is a data table rather than one used only for layout. A table
     # is considered a data table if it has a non-zero border attribute or contains a
     # thead or tbody element, or if the all_tables option is set. A role of presentation
-    # or none explicitly marks a table as being used only for layout.
+    # or none explicitly marks a table as being used only for layout. If there are multiple
+    # roles, the first one applies and the others are fallbacks.
     def data_table?(tr, options)
       return true if options[:all_tables]
       table = containing_table(tr)
       return false unless table
-      return false if role?(table, LAYOUT_ROLES)
+      return false if LAYOUT_ROLES.include?(table[ROLE].to_s.downcase.split.first)
       return true if table.attributes[BORDER].to_s.to_i > 0
       table.elements.any? { |child| child.name == THEAD || child.name == TBODY }
     end
