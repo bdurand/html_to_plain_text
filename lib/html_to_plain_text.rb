@@ -20,6 +20,10 @@ module HtmlToPlainText
   STANDALONE_TAGS = %w[ul ol menu li table blockquote pre].each_with_object({}) { |t, h|
     h[t] = true
   }.freeze
+  # Elements between list items that a following list cannot be nested across.
+  ENDS_ITEM_TAGS = ((PARAGRAPH_TAGS.keys - LIST_TAGS.keys) + %w[pre hr]).each_with_object({}) { |t, h|
+    h[t] = true
+  }.freeze
   NAV_TAGS = %w[header footer nav].each_with_object({}) { |t, h|
     h[t] = true
   }.freeze
@@ -104,7 +108,7 @@ module HtmlToPlainText
   MARKDOWN_HARD_BREAK = "\\"
   MARKDOWN_BR_BEFORE_BLANK_PATTERN = /#{MARKDOWN_BR_MARKER}(?=\n[>[[:space:]]]*\n)/
   MARKDOWN_ITEM_LEADING_BREAKS_PATTERN = /\A[#{MARKDOWN_BR_MARKER}\s]*\n/
-  MARKDOWN_ITEM_TRAILING_BR_PATTERN = /#{MARKDOWN_BR_MARKER}(?=\n+\z)/
+  MARKDOWN_ITEM_TRAILING_BR_PATTERN = /#{MARKDOWN_BR_MARKER}(?=\n\s*\z)/
   MARKDOWN_FENCE = "```"
   MARKDOWN_QUOTE = "> "
   MARKDOWN_EMPTY_QUOTE = ">"
@@ -236,6 +240,7 @@ module HtmlToPlainText
       if parent.name == LI && options[:list]
         # List items are built separately so that they can be indented once they are complete.
         list_out = out
+        outer_marker = options[:marker]
         marker = next_list_marker(options)
         options[:marker] = marker
         options[:previous_marker] = nil
@@ -258,6 +263,8 @@ module HtmlToPlainText
         elsif node.element? && !IGNORE_TAGS.include?(node.name)
           next if options[:ignore_nav] && ignore_nav_element?(node)
           trim_trailing_blanks!(out) if markdown && (node.name == BLOCKQUOTE || node.name == PRE)
+          # These elements end the previous list item, so a list after them is not part of it.
+          options[:previous_marker] = nil if ENDS_ITEM_TAGS.include?(node.name)
           pos = out.length
           convert_node_to_plain_text(node, out, child_options(node, options))
           if options[:markdown] && options[:previous_marker] && LIST_TAGS.include?(node.name)
@@ -310,7 +317,9 @@ module HtmlToPlainText
 
       if list_out
         out = indent_markdown_list_item(out, marker) if options[:markdown]
-        options[:previous_marker] = marker
+        # A stray item inside another item is not followed by lists that belong to it.
+        options[:marker] = outer_marker
+        options[:previous_marker] = marker unless outer_marker
         out = list_out << out
       end
       out
@@ -330,7 +339,7 @@ module HtmlToPlainText
       until node.name == LI
         return false if STANDALONE_TAGS.include?(node.name)
         sibling = node.next_sibling
-        sibling = sibling.next_sibling while sibling && !content_node?(sibling)
+        sibling = sibling.next_sibling while sibling && !content_node?(sibling, options)
         return false if sibling
         node = node.parent
       end
@@ -338,9 +347,10 @@ module HtmlToPlainText
     end
 
     # Determine if a node can add content to the output.
-    def content_node?(node)
+    def content_node?(node, options)
       return NOT_WHITESPACE_PATTERN.match?(node.text) if node.text? || node.cdata?
-      node.element? && !IGNORE_TAGS.include?(node.name)
+      return false unless node.element? && !IGNORE_TAGS.include?(node.name)
+      !(options[:ignore_nav] && ignore_nav_element?(node))
     end
 
     # Determine if an element is a navigational element suppressed by the ignore_nav option.
@@ -356,11 +366,11 @@ module HtmlToPlainText
     def child_options(node, options)
       if node.name == UL || node.name == MENU
         level = (options[:ul] || -1) + 1
-        options.merge(list: :ul, ul: level, previous_marker: nil)
+        options.merge(list: :ul, ul: level, marker: nil, previous_marker: nil)
       elsif node.name == OL
         level = (options[:ol] || -1) + 1
         number = options[:markdown] ? NUMBERS[0] : NUMBERS[level % 2]
-        options.merge(list: :ol, ol: level, number: number, previous_marker: nil)
+        options.merge(list: :ol, ol: level, number: number, marker: nil, previous_marker: nil)
       elsif node.name == PRE
         options.merge(pre: true)
       elsif options[:markdown] && (node.name == TD || node.name == TH) && data_table?(node, options)
@@ -559,6 +569,8 @@ module HtmlToPlainText
     # items, so that it is nested under the previous item.
     def indent_markdown_sublist(out, pos, marker)
       content = out.slice!(pos..).to_s
+      # A blank line after an empty item would end it before the list.
+      content.sub!(LEADING_LINE_BREAK_PATTERN, EMPTY) if out.end_with?("\n#{marker.rstrip}\n")
       out << content.gsub(NONEMPTY_LINE_PATTERN, SPACE * marker.length)
     end
 

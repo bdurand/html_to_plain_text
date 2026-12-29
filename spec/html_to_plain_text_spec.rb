@@ -117,8 +117,8 @@ RSpec.describe HtmlToPlainText do
   end
 
   it "ignores nodes without content after the last paragraph in a list item" do
-    html = "<ul><li><p>one</p>&nbsp;<!-- c --><style>x</style></li><li>two</li></ul>"
-    expect(text(html)).to eq "* one\n* two"
+    html = "<ul><li><p>one</p>&nbsp;<!-- c --><style>x</style></li><li><p>two</p><nav>x</nav></li><li>three</li></ul>"
+    expect(HtmlToPlainText.plain_text(html, ignore_nav: true)).to eq "* one\n* two\n* three"
   end
 
   it "starts nested blocks with their own line structure below the bullet" do
@@ -591,8 +591,8 @@ RSpec.describe HtmlToPlainText do
     end
 
     it "does not leave a backslash for a line break at the start or end of a list item" do
-      html = "<ul><li>one<br></li><li><p>two</p><p>more<br></p></li><li><br>three</li></ul>"
-      expect(markdown(html)).to eq "- one\n- two\n\n  more\n-\n  three"
+      html = "<ul><li>one<br></li><li><p>two</p><p>more<br></p></li><li>three<br><pre> </pre></li><li><br>four</li></ul>"
+      expect(markdown(html)).to eq "- one\n- two\n\n  more\n- three\n-\n  four"
     end
 
     it "keeps nested blocks that start a list item inside of it" do
@@ -611,6 +611,28 @@ RSpec.describe HtmlToPlainText do
       html = "<ul><li>a</li><ul><li>b<p>c</p></li></ul><ol><li>d</li></ol><li>e</li></ul>"
       expect(markdown(html)).to eq "- a\n\n  - b\n\n    c\n\n  1. d\n\n- e"
       expect(markdown("<ul><ul><li>a</li></ul><li>b</li></ul>")).to eq "- a\n\n- b"
+    end
+
+    it "does not indent a nested list for an item that is not directly before it" do
+      stray = "<ol><li>a<blockquote><li>b</li></blockquote><ul><li>c</li></ul></li></ol>"
+      expect(markdown(stray)).to eq "1. a\n\n   > 2. b\n\n   - c"
+      expect(markdown("<ul><li>a</li><p>b</p><ul><li>c</li></ul></ul>")).to eq "- a\n\nb\n\n- c"
+      expect(markdown("<ul><li>a</li><blockquote><ul><li>b</li><li>c</li></ul></blockquote></ul>")).to eq "- a\n\n> - b\n> - c"
+    end
+
+    it "nests a list that is directly after an empty item inside of it" do
+      html = "<ul><li></li><ul><li>a</li></ul><li>b</li></ul>"
+      expect(markdown(html)).to eq "-\n  - a\n\n- b"
+    end
+
+    it "indents by the width of the number in a list item" do
+      html = "<ol>#{"<li>a</li>" * 9}<li>b<br>c<p>d</p></li></ol>"
+      expect(markdown(html)).to end_with "\n9. a\n10. b\\\n    c\n\n    d"
+    end
+
+    it "indents data tables inside list items" do
+      html = "<ul><li>a<table border='1'><tr><th>b</th></tr><tr><td>c</td></tr></table></li></ul>"
+      expect(markdown(html)).to eq "- a\n\n  | b |\n  | --- |\n  | c |"
     end
 
     it "does not add line breaks when a line ending is split between elements in preformatted text" do
