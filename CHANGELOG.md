@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tables with a `role` attribute of `presentation` or `none` are no longer formatted as data tables unless the `all_tables` option is set.
 - Table rows without an enclosing `table` element no longer raise a `NoMethodError` and are formatted as layout table rows.
+- Paragraphs, headings, and other block elements at the start of a list item now stay on the same line as the bullet or number, and a paragraph at the end of a list item no longer adds a blank line after it. `<li><p>text</p></li>` is now formatted the same as `<li>text</li>`.
+- Everything after the first line of a list item, including additional paragraphs, code blocks, blockquotes, and lines after a `<br>`, is now indented in Markdown output so that it remains part of the list item.
+- Nested lists, blockquotes, and other blocks that start a list item are now part of the list item in Markdown output.
+- A `<br>` at the end of a list item no longer adds a stray backslash in Markdown output.
+- Carriage returns in preformatted text no longer move lines out of a list item or blockquote in Markdown output.
 
 ## 1.1.0
 
