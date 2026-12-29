@@ -151,8 +151,10 @@ RSpec.describe HtmlToPlainText do
     end
 
     it "adds bars to a table with any other role" do
-      html = "<table role='grid'><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
-      expect(text(html)).to eq "| 1 | 2 |"
+      ["grid", "grid presentation", ""].each do |role|
+        html = "<table role='#{role}'><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+        expect(text(html)).to eq "| 1 | 2 |"
+      end
     end
 
     it "formats a data table nested inside a presentation table" do
