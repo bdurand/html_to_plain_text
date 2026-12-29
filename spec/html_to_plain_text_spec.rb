@@ -565,6 +565,17 @@ RSpec.describe HtmlToPlainText do
       expect(markdown(html)).to eq "1. run\n   ```\n   a\n\n     b\n   ```\n2.\n   ```\n   c\n   ```"
     end
 
+    it "does not leave a backslash for a line break at the start or end of a list item" do
+      html = "<ul><li>one<br></li><li><p>two</p><p>more<br></p></li><li><br>three</li></ul>"
+      expect(markdown(html)).to eq "- one\n- two\n\n  more\n-\n  three"
+    end
+
+    it "keeps nested blocks that start a list item inside of it" do
+      expect(markdown("<ul><li><blockquote>a</blockquote></li><li>b</li></ul>")).to eq "-\n  > a\n\n- b"
+      expect(markdown("<ol><li><ul><li>a</li></ul></li><li>b</li></ol>")).to eq "1.\n   - a\n\n2. b"
+      expect(markdown("<ul><li><hr></li><li>b</li></ul>")).to eq "-\n  ---\n- b"
+    end
+
     it "keeps a heading that starts a list item next to its bullet" do
       html = "<ul><li><h3>one</h3><p>text</p></li><li><h3>two</h3></li></ul>"
       expect(markdown(html)).to eq "- ### one\n\n  text\n- ### two"

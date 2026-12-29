@@ -96,6 +96,8 @@ module HtmlToPlainText
   MARKDOWN_BR = "#{MARKDOWN_BR_MARKER}\n"
   MARKDOWN_HARD_BREAK = "\\"
   MARKDOWN_BR_BEFORE_BLANK_PATTERN = /#{MARKDOWN_BR_MARKER}(?=\n[>[[:space:]]]*\n)/
+  MARKDOWN_ITEM_LEADING_BREAKS_PATTERN = /\A[#{MARKDOWN_BR_MARKER}\s]*\n/
+  MARKDOWN_ITEM_TRAILING_BR_PATTERN = /#{MARKDOWN_BR_MARKER}(?=\n+\z)/
   MARKDOWN_FENCE = "```"
   MARKDOWN_QUOTE = "> "
   MARKDOWN_EMPTY_QUOTE = ">"
@@ -527,6 +529,10 @@ module HtmlToPlainText
     def indent_markdown_list_item(out, item_pos, options)
       # The space after the marker is removed when the content starts on the next line.
       content = out.slice!((item_pos - 1)..).to_s
+      # A blank line after the marker would end the list item before its content.
+      content.sub!(MARKDOWN_ITEM_LEADING_BREAKS_PATTERN, NEWLINE)
+      # A hard line break at the end of the list item would leave a stray backslash.
+      content.sub!(MARKDOWN_ITEM_TRAILING_BR_PATTERN, EMPTY)
       out << content.gsub(LINE_START_PATTERN, NEWLINE + SPACE * options[:marker_length])
     end
 
