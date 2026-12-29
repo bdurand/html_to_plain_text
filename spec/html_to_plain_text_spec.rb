@@ -167,6 +167,29 @@ RSpec.describe HtmlToPlainText do
       expect(HtmlToPlainText.plain_text(html, all_tables: true)).to eq "| 1 | 2 |"
     end
 
+    it "does not add bars to a table with a presentation or none role" do
+      ["presentation", "none", "None Presentation"].each do |role|
+        html = "<table role='#{role}' border='1'><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+        expect(text(html)).to eq "1 2"
+        expect(markdown(html)).to eq "1 2"
+      end
+    end
+
+    it "adds bars to a table with any other role" do
+      html = "<table role='grid'><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+      expect(text(html)).to eq "| 1 | 2 |"
+    end
+
+    it "formats a data table nested inside a presentation table" do
+      html = "<table role='presentation'><tbody><tr><td><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></td></tr></tbody></table>"
+      expect(text(html)).to eq "| 1 | 2 |"
+    end
+
+    it "formats a presentation table as a data table with the all_tables option" do
+      html = "<table role='presentation'><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+      expect(HtmlToPlainText.plain_text(html, all_tables: true)).to eq "| 1 | 2 |"
+    end
+
     it "formats table rows without an enclosing table as a layout table" do
       html = "<tr><td>1</td><td>2</td></tr>"
       expect(text(html)).to eq "1 2"

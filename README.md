@@ -44,6 +44,8 @@ HtmlToPlainText.markdown(html) # => "# Hello\n\nworld!"
 * `all_tables` (default `false`) - Format all tables as data tables. By default only tables with a non-zero
   `border` attribute or a `thead` or `tbody` element are formatted as data tables; other tables are assumed
   to be used for layout only and their cells are separated with spaces instead of "|" delimiters.
+  Tables with a `role` attribute of `presentation` or `none` are always treated as layout tables
+  unless this option is set.
 * `ignore_nav` (default `false`) - Suppress non-content elements from the output. When set, `header`,
   `footer`, and `nav` tags are omitted along with any elements that have a `role` attribute of
   `navigation`, `banner`, or `contentinfo`.

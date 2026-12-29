@@ -23,6 +23,9 @@ module HtmlToPlainText
   NAV_ROLES = %w[navigation banner contentinfo].each_with_object({}) { |t, h|
     h[t] = true
   }.freeze
+  LAYOUT_ROLES = %w[presentation none].each_with_object({}) { |t, h|
+    h[t] = true
+  }.freeze
   MARKDOWN_INLINE_TAGS = {
     "strong" => "**",
     "b" => "**",
@@ -140,7 +143,8 @@ module HtmlToPlainText
     # @param markdown [Boolean] Whether to format the output as Markdown.
     # @param all_tables [Boolean] Whether to format all tables as data tables regardless of their markup.
     #   By default only tables with a non-zero border attribute or a thead or tbody element are formatted
-    #   as data tables; other tables are assumed to be for layout only.
+    #   as data tables; other tables, and any with a role attribute of presentation or none, are
+    #   assumed to be for layout only.
     # @param ignore_nav [Boolean] Whether to suppress navigational, header, and footer elements. When true,
     #   header, footer, and nav tags are omitted from the output along with any elements that have a
     #   role attribute of navigation, banner, or contentinfo.
@@ -325,12 +329,16 @@ module HtmlToPlainText
     end
 
     # Determine if an element is a navigational element suppressed by the ignore_nav option.
-    # The role attribute can contain a space delimited list of roles.
     def ignore_nav_element?(node)
-      return true if NAV_TAGS.include?(node.name)
+      NAV_TAGS.include?(node.name) || role?(node, NAV_ROLES)
+    end
+
+    # Determine if an element has any of the given roles. The role attribute can contain
+    # a space delimited list of roles.
+    def role?(node, roles)
       role = node[ROLE]
       return false unless role
-      role.downcase.split(ALL_WHITESPACE_PATTERN).any? { |value| NAV_ROLES.include?(value) }
+      role.downcase.split(ALL_WHITESPACE_PATTERN).any? { |value| roles.include?(value) }
     end
 
     # Set formatting options that will be passed to child elements for a tag.
@@ -540,11 +548,13 @@ module HtmlToPlainText
 
     # Determine if a table is a data table rather than one used only for layout. A table
     # is considered a data table if it has a non-zero border attribute or contains a
-    # thead or tbody element, or if the all_tables option is set.
+    # thead or tbody element, or if the all_tables option is set. A role of presentation
+    # or none explicitly marks a table as being used only for layout.
     def data_table?(tr, options)
       return true if options[:all_tables]
       table = containing_table(tr)
       return false unless table
+      return false if role?(table, LAYOUT_ROLES)
       return true if table.attributes[BORDER].to_s.to_i > 0
       table.elements.any? { |child| child.name == THEAD || child.name == TBODY }
     end
