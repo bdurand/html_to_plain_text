@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Tables with a `role` attribute of `presentation` or `none` are no longer formatted as data tables unless the `all_tables` option is set.
 - Table rows without an enclosing `table` element no longer raise a `NoMethodError` and are formatted as layout table rows.
 
 ## 1.1.0
