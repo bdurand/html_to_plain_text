@@ -605,6 +605,18 @@ RSpec.describe HtmlToPlainText do
       expect(markdown("<blockquote>#{html}</blockquote>")).to eq "> ```\n> a\n> b\n> c\n> ```"
     end
 
+    it "indents a list that is directly inside another list under the previous item" do
+      html = "<ul><li>a</li><ul><li>b<p>c</p></li></ul><ol><li>d</li></ol><li>e</li></ul>"
+      expect(markdown(html)).to eq "- a\n\n  - b\n\n    c\n\n  1. d\n\n- e"
+      expect(markdown("<ul><ul><li>a</li></ul><li>b</li></ul>")).to eq "- a\n\n- b"
+    end
+
+    it "does not add line breaks when a line ending is split between elements in preformatted text" do
+      html = "<ul><li><pre><span>a\r</span>\n<span>b\r</span>\n</pre></li></ul>"
+      expect(markdown(html)).to eq "-\n  ```\n  a\n  b\n  ```"
+      expect(text(html)).to eq "*\na\nb"
+    end
+
     it "keeps a heading that starts a list item next to its bullet" do
       html = "<ul><li><h3>one</h3><p>text</p></li><li><h3>two</h3></li></ul>"
       expect(markdown(html)).to eq "- ### one\n\n  text\n- ### two"
