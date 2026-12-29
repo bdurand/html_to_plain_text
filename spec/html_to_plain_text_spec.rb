@@ -576,6 +576,12 @@ RSpec.describe HtmlToPlainText do
       expect(markdown("<ul><li><hr></li><li>b</li></ul>")).to eq "-\n  ---\n- b"
     end
 
+    it "keeps every line of preformatted text with carriage returns inside list items and blockquotes" do
+      html = "<pre>a&#13;b&#13;&#10;c</pre>"
+      expect(markdown("<ul><li>#{html}</li></ul>")).to eq "-\n  ```\n  a\n  b\n  c\n  ```"
+      expect(markdown("<blockquote>#{html}</blockquote>")).to eq "> ```\n> a\n> b\n> c\n> ```"
+    end
+
     it "keeps a heading that starts a list item next to its bullet" do
       html = "<ul><li><h3>one</h3><p>text</p></li><li><h3>two</h3></li></ul>"
       expect(markdown(html)).to eq "- ### one\n\n  text\n- ### two"

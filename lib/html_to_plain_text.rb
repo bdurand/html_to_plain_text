@@ -186,7 +186,7 @@ module HtmlToPlainText
         out.gsub!(MARKDOWN_BR_BEFORE_BLANK_PATTERN, EMPTY)
         out.gsub!(MARKDOWN_BR_MARKER, MARKDOWN_HARD_BREAK)
       end
-      out.gsub(CARRIAGE_RETURN_PATTERN, NEWLINE)
+      out
     end
 
     # Convert some HTML into a Markdown approximation. This is the same as calling plain_text
@@ -231,7 +231,9 @@ module HtmlToPlainText
       parent.children.each do |node|
         if node.text? || node.cdata?
           text = node.text
-          unless options[:pre]
+          if options[:pre]
+            text.gsub!(CARRIAGE_RETURN_PATTERN, NEWLINE)
+          else
             text.gsub!(ALL_WHITESPACE_PATTERN, SPACE)
             text.lstrip! if WHITESPACE.include?(out[-1, 1])
             # Pipes in data table cells would be mistaken for column delimiters.
@@ -239,7 +241,7 @@ module HtmlToPlainText
           end
           out << text
         elsif node.name == PLAINTEXT
-          out << node.text
+          out << node.text.gsub(CARRIAGE_RETURN_PATTERN, NEWLINE)
         elsif node.element? && !IGNORE_TAGS.include?(node.name)
           next if options[:ignore_nav] && ignore_nav_element?(node)
           trim_trailing_blanks!(out) if markdown && (node.name == BLOCKQUOTE || node.name == PRE)
