@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Table rows without an enclosing `table` element no longer raise a `NoMethodError` and are formatted as layout table rows.
+- Paragraphs, headings, and other block elements at the start of a list item now stay on the same line as the bullet or number, and a paragraph at the end of a list item no longer adds a blank line after it. `<li><p>text</p></li>` is now formatted the same as `<li>text</li>`.
+- Additional paragraphs, code blocks, and blockquotes inside a list item are now indented in Markdown output so that they remain part of the list item.
 
 ## 1.1.0
 

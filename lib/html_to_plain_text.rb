@@ -13,6 +13,10 @@ module HtmlToPlainText
   BLOCK_TAGS = %w[div address li dt center del article header footer nav pre legend tr main figcaption caption summary details form fieldset hgroup].each_with_object({}) { |t, h|
     h[t] = true
   }.freeze
+  # Block elements that always start on their own line, even at the start of a list item.
+  STANDALONE_TAGS = %w[ul ol menu li table blockquote pre].each_with_object({}) { |t, h|
+    h[t] = true
+  }.freeze
   NAV_TAGS = %w[header footer nav].each_with_object({}) { |t, h|
     h[t] = true
   }.freeze
@@ -48,7 +52,6 @@ module HtmlToPlainText
   OL = "ol"
   UL = "ul"
   LI = "li"
-  P = "p"
   A = "a"
   IMG = "img"
   MENU = "menu"
@@ -72,6 +75,7 @@ module HtmlToPlainText
   LEADING_WHITESPACE_PATTERN = /\A[[:space:]]*/
   TRAILING_WHITESPACE_PATTERN = /[[:space:]]*\z/
   LEADING_LINE_BREAK_PATTERN = /\A[\r\n]+/
+  LINE_START_PATTERN = /\n(?=[^\n])/
   SPACE = " "
   TAB = "\t"
   EMPTY = ""
@@ -209,16 +213,17 @@ module HtmlToPlainText
         # The buffer tail here was written before this node opened, so it is only
         # preformatted content when an ancestor (not this node itself) is a pre tag.
         trim = !options[:pre] || parent.name == PRE
+        starts_item = starts_list_item?(parent, out, options)
         if PARAGRAPH_TAGS.include?(parent.name)
-          append_paragraph_breaks(out, trim: trim) unless list_item_edge_paragraph?(parent, :first)
+          append_paragraph_breaks(out, trim: trim) unless starts_item
           heading = (MARKDOWN_HEADING_TAGS[parent.name] if markdown)
           out << heading if heading
         elsif BLOCK_TAGS.include?(parent.name)
-          append_block_breaks(out, trim: trim)
+          append_block_breaks(out, trim: trim) unless starts_item
         end
       end
 
-      format_list_item(out, options) if parent.name == LI
+      item_pos = format_list_item(out, options) if parent.name == LI
       out << "| " if parent.name == TR && data_table?(parent, options)
 
       parent.children.each do |node|
@@ -271,28 +276,48 @@ module HtmlToPlainText
             flatten_markdown_table_row(out, pos)
             append_block_breaks(out)
             append_markdown_table_separator(out, node)
+          elsif starts_list_item?(node, out, options)
+            # An empty element at the start of a list item does not add line breaks.
+            next
           elsif PARAGRAPH_TAGS.include?(node.name)
-            append_paragraph_breaks(out, trim: !options[:pre]) unless list_item_edge_paragraph?(node, :last)
+            append_paragraph_breaks(out, trim: !options[:pre]) unless ends_list_item?(node, options)
           elsif BLOCK_TAGS.include?(node.name)
             # A closing pre tag leaves preformatted content at the buffer tail.
             append_block_breaks(out, trim: !options[:pre] && node.name != PRE)
           end
         end
       end
+      indent_markdown_list_item(out, item_pos, options) if item_pos && options[:markdown]
       out
     end
 
-    # A paragraph that opens or closes a list item adds no breaks on that side, so
-    # <li><p>text</p></li> is formatted the same as <li>text</li>. Blank text and
-    # comments around the paragraph are not content.
-    def list_item_edge_paragraph?(node, edge)
-      return false unless node.name == P && node.parent&.name == LI
-      sibling = node
-      loop do
-        sibling = (edge == :first) ? sibling.previous_sibling : sibling.next_sibling
-        return true if sibling.nil?
-        return false unless sibling.comment? || sibling.blank?
+    # Determine if nothing has been written to a list item yet when a block element opens or closes.
+    # No line breaks are added so that the content stays on the same line as the bullet or number.
+    def starts_list_item?(node, out, options)
+      return false if options[:item_pos].nil? || STANDALONE_TAGS.include?(node.name)
+      # The marker ends with a space; checking that first avoids measuring the output every time.
+      out.end_with?(SPACE) && out.length == options[:item_pos]
+    end
+
+    # Determine if a paragraph element is the last content in a list item. No paragraph breaks are
+    # added after it so that <li><p>text</p></li> is formatted the same as <li>text</li>.
+    def ends_list_item?(node, options)
+      return false unless options[:list]
+      # The list element itself is a standalone tag, so this never climbs out of the list.
+      until node.name == LI
+        return false if STANDALONE_TAGS.include?(node.name)
+        sibling = node.next_sibling
+        sibling = sibling.next_sibling while sibling && !content_node?(sibling)
+        return false if sibling
+        node = node.parent
       end
+      true
+    end
+
+    # Determine if a node can add content to the output.
+    def content_node?(node)
+      return NOT_WHITESPACE_PATTERN.match?(node.text) if node.text? || node.cdata?
+      node.element? && !IGNORE_TAGS.include?(node.name)
     end
 
     # Determine if an element is a navigational element suppressed by the ignore_nav option.
@@ -308,11 +333,11 @@ module HtmlToPlainText
     def child_options(node, options)
       if node.name == UL || node.name == MENU
         level = (options[:ul] || -1) + 1
-        options.merge(list: :ul, ul: level, indent: options[:child_indent].to_s)
+        options.merge(list: :ul, ul: level)
       elsif node.name == OL
         level = (options[:ol] || -1) + 1
         number = options[:markdown] ? NUMBERS[0] : NUMBERS[level % 2]
-        options.merge(list: :ol, ol: level, number: number, indent: options[:child_indent].to_s)
+        options.merge(list: :ol, ol: level, number: number)
       elsif node.name == PRE
         options.merge(pre: true)
       elsif options[:markdown] && (node.name == TD || node.name == TH) && data_table?(node, options)
@@ -481,27 +506,28 @@ module HtmlToPlainText
       out.slice!(-1) while out.end_with?(SPACE, TAB)
     end
 
-    # Add an appropriate bullet or number to a list element.
+    # Add an appropriate bullet or number to a list element. Returns the position in the output
+    # where the content of the list item starts or nil if the element is not in a list.
     def format_list_item(out, options)
-      if options[:markdown]
-        indent = options[:indent].to_s
-        if options[:list] == :ul
-          out << indent << MARKDOWN_BULLET
-          options[:child_indent] = "#{indent}  "
-        elsif options[:list] == :ol
-          number = options[:number]
-          options[:number] = number.next
-          marker = "#{number}. "
-          out << indent << marker
-          options[:child_indent] = indent + (SPACE * marker.length)
-        end
-      elsif options[:list] == :ul
-        out << "#{"*" * (options[:ul] + 1)} "
-      elsif options[:list] == :ol
+      return unless options[:list]
+      if options[:list] == :ul
+        marker = options[:markdown] ? MARKDOWN_BULLET : "#{"*" * (options[:ul] + 1)} "
+      else
         number = options[:number]
         options[:number] = number.next
-        out << "#{number}. "
+        marker = "#{number}. "
       end
+      out << marker
+      options[:marker_length] = marker.length
+      options[:item_pos] = out.length
+    end
+
+    # Indent the lines after the first one in a markdown list item to line up with the content
+    # after the bullet or number. Otherwise they would not be part of the list item.
+    def indent_markdown_list_item(out, item_pos, options)
+      # The space after the marker is removed when the content starts on the next line.
+      content = out.slice!((item_pos - 1)..).to_s
+      out << content.gsub(LINE_START_PATTERN, NEWLINE + SPACE * options[:marker_length])
     end
 
     # Determine if a table is a data table rather than one used only for layout. A table
